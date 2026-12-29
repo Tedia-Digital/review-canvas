@@ -34,6 +34,10 @@ builds the page, opens it in their browser and brings the answers back to you. N
 5. **Open it.** `python3 R open <folder>` opens their browser and prints the link. Open it once, when it's ready.
 6. **Wait.** Run `python3 R wait <folder>` as a background command, so their answers wake you. Without background commands, ask them to type
    "done", then run `python3 R read <folder>`. Meanwhile, tell them in two or three lines what's being decided and give the link.
+   The listener stops when the chat closes or restarts. When a chat resumes, or a notice says a `wait` task stopped, run `python3 R resume`
+   before anything else. It prints answers this chat missed and the `wait` commands to start again. The page shows whether an agent is
+   listening, and says the answers are saved for the next round if not. Agents other than Claude Code should set `REVIEW_CANVAS_CHAT_ID`
+   (any fixed ID for the chat) and `REVIEW_CANVAS_CHAT` (its name) for this to work.
 7. **Act on the answers.** Say what you're doing in a line or two. The output ends with a `wait ... --after` command. Run it in the background
    first, so you also hear about later changes. The latest send replaces the earlier ones. To revise the page, edit the same `review.json` and
    `open` it again. The link stays the same.

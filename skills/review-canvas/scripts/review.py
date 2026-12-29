@@ -9,6 +9,7 @@
   review.py wait <folder>     block until the reviewer sends answers to the current page, then print them
                               (--after <sent_at> waits for answers newer than that; --again, newer than now)
   review.py read <folder>     print the answers already sent (exit 3 if there are none for this page)
+  review.py resume            after a chat restarts: its unread answers, and the reviews it should listen on again
   review.py icons [word]      names you can use for "icon"
   review.py list              reviews still waiting for an answer
 
@@ -364,6 +365,68 @@ def listening(folder):
     return f.is_file() and time.time() - f.stat().st_mtime < 7
 
 
+def chat():
+    """The chat running this command, so the page can say where to go. Any agent can set the two REVIEW_CANVAS_CHAT variables."""
+    sid = os.environ.get("REVIEW_CANVAS_CHAT_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    name = os.environ.get("REVIEW_CANVAS_CHAT", "")
+    pid = os.environ.get("CLAUDE_PID", "")
+    if not name and pid.isdigit():
+        try:
+            s = json.loads((Path.home() / f".claude/sessions/{pid}.json").read_text(encoding="utf-8"))
+            name = s.get("name") or "" if s.get("sessionId") == sid else ""
+        except (OSError, ValueError, AttributeError):
+            pass
+    return {"id": sid, "name": name}
+
+
+def owner(folder):
+    try:
+        o = json.loads(Path(folder, ".chat.json").read_text(encoding="utf-8"))
+        return o if isinstance(o, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note(folder, **changes):
+    tmp = Path(folder, ".chat.tmp")
+    tmp.write_text(json.dumps({**owner(folder), **changes}), encoding="utf-8")
+    tmp.replace(Path(folder, ".chat.json"))
+
+
+def claim(folder):
+    c = chat()
+    if c["id"] or c["name"]:
+        note(folder, **c)
+
+
+def state(folder, version):
+    """What the page tells the reviewer: is an agent listening, which chat it is, and are there answers nobody has read."""
+    o, fb = owner(folder), feedback(folder, version)
+    return {"listening": listening(folder), "chat": o.get("name", ""), "unread": bool(fb and fb["sent_at"] != o.get("read"))}
+
+
+def resume():
+    me = chat()["id"]
+    if not me:
+        die("can't tell which chat this is; set REVIEW_CANVAS_CHAT_ID, or use list and read")
+    found = False
+    for f in sorted(STORE.glob("*.json")):
+        e = entry(f.stem)
+        if not e or owner(e["folder"]).get("id") != me:
+            continue
+        fb = feedback(e["folder"], e["version"])
+        if fb and fb["sent_at"] != owner(e["folder"]).get("read"):
+            print(f"== {e['title']}: unread answers")
+            show(fb, Path(e["folder"]))
+        elif not fb and not listening(e["folder"]):
+            print(f"== {e['title']}: no answers yet. Listen again, in the background:\n  python3 {Path(__file__).resolve()} wait '{e['folder']}'")
+        else:
+            continue
+        found = True
+    if not found:
+        print("Nothing to pick up in this chat.")
+
+
 def pending():
     out = []
     for f in sorted(STORE.glob("*.json"), key=lambda p: -p.stat().st_mtime):
@@ -411,7 +474,7 @@ class Handler(BaseHTTPRequestHandler):
         if not e:
             return self.reply(404, "{}")
         if m[2] == "status":
-            return self.reply(200, json.dumps({"listening": listening(e["folder"])}))
+            return self.reply(200, json.dumps(state(e["folder"], e["version"])))
         root = Path(e["folder"]).resolve()
         f = (root / (m[2] or "index.html")).resolve()
         if not f.is_relative_to(root) or not f.is_file() or any(p.startswith(".") for p in f.relative_to(root).parts):
@@ -478,7 +541,7 @@ class Handler(BaseHTTPRequestHandler):
         tmp = folder / ".feedback.tmp"
         tmp.write_text(json.dumps(fb, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.rename(now)
-        self.reply(200, json.dumps({"ok": True, "listening": listening(folder)}))
+        self.reply(200, json.dumps({"ok": True, **state(folder, version)}))
 
 
 def healthy():
@@ -509,6 +572,7 @@ def ensure_server():
 
 
 def show(fb, folder):
+    note(folder, read=fb["sent_at"])
     print(f"Answers sent at {fb['sent_at']}\n")
     print(fb.get("text", "").strip() or json.dumps(fb, indent=2))
     print(f"\n[agent] They can change this and send again. Keep listening now, in the background:\n"
@@ -519,7 +583,7 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["new", "build", "open", "wait", "read", "list", "icons", "serve"])
+    ap.add_argument("cmd", choices=["new", "build", "open", "wait", "read", "list", "resume", "icons", "serve"])
     ap.add_argument("folder", nargs="?")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--again", action="store_true")
@@ -532,6 +596,8 @@ def main():
         for i, e in pending():
             print(f"{e['title']}  {BASE}/r/{i}/  {e['folder']}")
         return
+    if a.cmd == "resume":
+        return resume()
     if a.cmd == "icons":
         return print("\n".join(n for n in sorted(ICONS["icons"]) if not a.folder or a.folder in n))
     if not a.folder:
@@ -548,6 +614,7 @@ def main():
         build(folder)
     elif a.cmd == "open":
         rid = build(folder)
+        claim(folder)
         ensure_server()
         url = f"{BASE}/r/{rid}/"
         if not a.no_browser:
@@ -560,6 +627,8 @@ def main():
         def latest():
             return feedback(folder, (entry(review_id(folder)) or e)["version"])
 
+        if a.cmd == "wait":
+            claim(folder)
         fb = latest()
         seen = a.after or (fb["sent_at"] if a.again and fb else None)
         while a.cmd == "wait" and (not fb or fb["sent_at"] == seen):

@@ -23,8 +23,8 @@ class ReviewCanvas(unittest.TestCase):
             os.kill(json.load(r)["pid"], 15)
 
     @classmethod
-    def run_it(cls, *args):
-        return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], env=cls.env, capture_output=True, text=True, encoding="utf-8")
+    def run_it(cls, *args, **env):
+        return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], env={**cls.env, **env}, capture_output=True, text=True, encoding="utf-8")
 
     def edited(self, change):
         folder = Path(tempfile.mkdtemp(dir=self.tmp)) / "r"
@@ -34,8 +34,8 @@ class ReviewCanvas(unittest.TestCase):
         (folder / "review.json").write_text(json.dumps(d), encoding="utf-8")
         return self.run_it("build", folder)
 
-    def post(self, body, **headers):
-        req = urllib.request.Request(self.url + "feedback", json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
+    def post(self, body, url=None, **headers):
+        req = urllib.request.Request((url or self.url) + "feedback", json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status
@@ -49,8 +49,8 @@ class ReviewCanvas(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.headers
 
-    def version(self):
-        return json.loads(next((self.tmp / "store").glob("example-*.json")).read_text(encoding="utf-8"))["version"]
+    def version(self, name="example"):
+        return json.loads(next((self.tmp / "store").glob(f"{name}-*.json")).read_text(encoding="utf-8"))["version"]
 
     def test_example_has_no_warnings(self):
         r = self.run_it("build", self.folder)
@@ -66,6 +66,18 @@ class ReviewCanvas(unittest.TestCase):
         self.assertEqual(self.post({"version": self.version(), "text": "1. Which form? Email and password ✓"}), 200)
         r = self.run_it("wait", self.folder)
         self.assertIn("Email and password ✓", r.stdout)
+
+    def test_resume_finds_what_the_chat_missed(self):
+        folder, me = self.tmp / "missed", {"REVIEW_CANVAS_CHAT_ID": "chat-1", "REVIEW_CANVAS_CHAT": "Signup work"}
+        shutil.copytree(EXAMPLE, folder)
+        url = self.run_it("open", folder, "--no-browser", **me).stdout.strip().splitlines()[-1]
+        self.assertIn("no answers yet", self.run_it("resume", **me).stdout)
+        self.assertEqual(self.post({"version": self.version("missed"), "text": "Pick the short form"}, url), 200)
+        with urllib.request.urlopen(url + "status") as r:
+            self.assertEqual(json.load(r), {"listening": False, "chat": "Signup work", "unread": True})
+        self.assertIn("Nothing to pick up", self.run_it("resume", REVIEW_CANVAS_CHAT_ID="chat-2").stdout)
+        self.assertIn("Pick the short form", self.run_it("resume", **me).stdout)
+        self.assertIn("Nothing to pick up", self.run_it("resume", **me).stdout)
 
     def test_other_sites_cannot_answer(self):
         body = {"version": self.version(), "text": "x"}

@@ -54,7 +54,7 @@ body.v-mind #edges path.trunk{stroke:var(--bc);stroke-width:5;opacity:.6}
 <div class="zoomer"><button id="zout" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="zin" aria-label="Zoom in">+</button><button id="reset" title="Put every node back where it started">Tidy</button></div></div>
 <div id="vp"><div id="board"><div id="frames"></div><svg id="edges"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs></svg><div id="nodes"></div></div></div>
 <div class="hint" id="hint">Drag the background to move around, scroll or pinch to zoom, drag any box to rearrange.</div>
-<div class="dock"><div><span id="count" role="status"></span><span id="live" class="soft"></span><button id="recs">Pick all recommended</button><button class="main" id="send">Send answers</button></div></div>
+<div class="dock"><div><span id="count" role="status"></span><span id="live" role="status"></span><button id="recs">Pick all recommended</button><button class="main" id="send">Send answers</button></div></div>
 <dialog id="zoom" aria-label="Larger image"></dialog><dialog id="sent"></dialog>
 <script id="data" type="application/json">__DATA__</script>
 <script>{
@@ -287,10 +287,10 @@ $('send').onclick=async()=>{const r=result(),left=r.answers.filter(a=>!a.answere
   const x=await fetch('feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(r)})
   if(x.status===409)tell('This page was updated','Reload it to see the new version. Answers to questions that stayed the same are kept.')
   else if(!x.ok)throw 0
-  else{S.sent=S.overall;paint();const on=(await x.json()).listening;tell('Sent',(left?`${left} left without an answer, so nothing happens on ${left===1?'that one':'those'}. `:'')+(on?'The agent has your answers and is continuing now. ':'Your answers are saved, but no agent is listening. Type “I answered” in the chat that made this page. ')+'You can change an answer and send again.')}
+  else{S.sent=S.overall;paint();const st=await x.json();showLive({...st,unread:!st.listening});tell(st.listening?'Sent':'Saved',(left?`${left} left without an answer, so nothing happens on ${left===1?'that one':'those'}. `:'')+sentNote(st)+' You can change an answer and send again.')}
  }catch{tell("Couldn't send from here",'Copy your answers and paste them in the chat.',r.text)}btn.disabled=false}
 paint();setView(view)
 if(document.fonts)document.fonts.ready.then(()=>{measure();layout();draw();fit()})
-const live=async()=>{try{$('live').textContent=(await(await fetch('status')).json()).listening?'Agent is listening':'No agent listening'}catch{$('live').textContent=''}}
+const live=async()=>{let s;try{const x=await fetch('status');if(x.ok)s=await x.json()}catch{}showLive(s)}
 if(location.protocol!=='file:'&&!SHOT){live();setInterval(()=>document.hidden||live(),4000)}
 }</script></body></html>
