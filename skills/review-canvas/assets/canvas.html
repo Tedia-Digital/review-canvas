@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="data:,">
+<style>
+__SHARED_CSS__
+/* ---- canvas views ---- */
+body{padding:0;overflow:hidden;height:100vh}
+#top{position:fixed;inset:0 0 auto;height:60px;display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--card);border-bottom:1px solid var(--line);z-index:5}
+#top .ttl{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32vw}
+.seg{display:flex;background:var(--fill);border-radius:10px;padding:3px;gap:2px;flex:none}
+.seg button{min-height:34px;border:0;background:none;padding:4px 12px;font-size:14px;border-radius:8px;font-weight:600;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.chips{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--soft);flex:none}
+.chips button{min-height:30px;min-width:30px;padding:0 8px;border-radius:99px;font-size:13px;border:2px solid var(--blue);color:var(--blue);background:var(--card)}
+.chips button.ok{border-color:var(--green);background:var(--greenbg);color:var(--green)}
+.zoomer{margin-left:auto;display:flex;gap:4px;flex:none}.zoomer button{min-height:34px;padding:4px 10px;font-size:14px}
+#vp{position:fixed;inset:60px 0 64px;overflow:hidden;cursor:grab;touch-action:none;
+ background-color:var(--bg);background-image:radial-gradient(circle,light-dark(#d9d2c4,#2f2a37) 1px,transparent 1.2px)}
+#vp.panning{cursor:grabbing}
+#board{position:absolute;left:0;top:0;transform-origin:0 0}
+#edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#edges path{fill:none;stroke:light-dark(#b9b0a2,#5f576b);stroke-width:3;stroke-linecap:round}
+#edges path.flow{stroke-dasharray:1 10;stroke-width:5;animation:go 1.4s linear infinite}#edges path.rib{stroke:none;fill:var(--blue);opacity:.2}
+#edges path.mid{stroke:var(--blue);stroke-width:3.5;stroke-dasharray:1 12;opacity:.75;animation:go2 1.4s linear infinite}
+@keyframes go{to{stroke-dashoffset:-22}}@keyframes go2{to{stroke-dashoffset:-26}}@media(prefers-reduced-motion:reduce){#edges path{animation:none!important}}.shot #edges path{animation:none}
+#edges text{font:800 17px system-ui;fill:var(--red);text-anchor:middle}
+#edges path.decision{stroke:var(--blue);stroke-width:4;opacity:0;stroke-dasharray:none}#edges path.decision.hot{opacity:1}
+.frame{position:absolute;border-radius:26px;background:var(--card);box-shadow:0 2px 14px light-dark(#3d2f1512,#0006)}
+.frame .lab{position:absolute;left:28px;top:20px;right:28px;font-weight:800;font-size:23px;letter-spacing:-.01em;cursor:move;display:flex;gap:16px;align-items:center}
+.frame .lab textarea{position:absolute;top:36px;left:0;width:320px;z-index:3;background:var(--card);font-size:15px;font-weight:400;letter-spacing:0}
+.gn{position:absolute;grid-template-columns:minmax(0,1fr);background:var(--card);border-radius:26px;padding:24px;box-shadow:0 2px 14px light-dark(#3d2f1512,#0006);display:grid;gap:14px;cursor:move;font-size:16px;transition:box-shadow .15s}
+.gn:hover{box-shadow:0 6px 24px light-dark(#3d2f1524,#000a)}.gn.dragging{z-index:4;transition:none}
+.gn.stp,.gn.stp:hover{padding:0;background:none;box-shadow:none}.gn.stp{--d:96px}.gn.stp.sub{--d:68px}
+.gn>h3{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.gn.root{background:none;box-shadow:none;padding:0;align-items:center}.gn.root h1{font-size:46px;line-height:1.04;letter-spacing:-.03em;font-weight:850;margin:6px 0 12px;max-width:20em}.gn.root .sum{font-size:20px;max-width:42em}
+.gn.root .meta{font-size:16px;font-weight:650;color:var(--soft)}
+body.v-mind .gn.root{background:var(--slate);color:var(--onslate);padding:30px}body.v-mind .gn.root h1{font-size:34px}body.v-mind .gn.root .meta{color:inherit;opacity:.75}body.v-mind .gn.root .sum{font-size:17px}
+.gn.decision{box-shadow:0 0 0 3px var(--blue),0 8px 30px light-dark(#6328f022,#0008)}
+.gn.decision.answered{box-shadow:0 0 0 3px var(--green)}
+.qh{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}.qh .disc{--d:54px;--dc:var(--blue);--do:var(--onblue)}.answered .qh .disc{--dc:var(--green)}
+.gn.decision h2{font-size:25px;line-height:1.15;letter-spacing:-.015em;font-weight:800}.gn.decision .opts{gap:12px;grid-template-columns:repeat(var(--n,3),1fr)}.gn.decision .opt.talk{grid-column:1/-1;flex-direction:row;align-items:center;padding:8px 14px}
+.gn .lead{font-size:17px;margin:0}.gn h3{margin:0}.gn .flow{padding-right:16px}.gn .track{min-width:0}.gn .track .fill{flex:0 1 auto}.gn .track b{white-space:normal;flex:0 0 auto;max-width:60%;font-size:18px}.gn .src{margin-top:0;font-size:15px}
+.gn.note textarea{min-height:70px}.gn details>div{margin-top:12px}
+.qpin{position:absolute;z-index:3;width:38px;min-height:38px;height:38px;padding:0;border:0;border-radius:50% 50% 50% 4px;background:var(--blue);color:var(--onblue);font-weight:800;font-size:18px;box-shadow:0 0 0 3px var(--card),0 4px 12px #0004}
+.qpin.ok{background:var(--green)}.vis .qpin{left:calc(50% + 24px);top:-14px}.vis:has(.pic,.clip,.demo) .qpin{left:auto;right:-10px}.gn.card>.qpin{right:18px;top:-16px}.lab .qpin{position:static}
+body.v-mind #edges path.trunk{stroke:var(--bc);stroke-width:5;opacity:.6}
+.dock>div{max-width:none}
+.hint{position:fixed;left:16px;bottom:76px;font-size:13px;color:var(--soft);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:6px 10px;z-index:3}
+.shot #top,.shot .dock,.shot .hint{display:none}.shot #vp{inset:0}
+@media(max-width:900px){#top .ttl{display:none}.chips span{display:none}}
+</style></head><body>
+<div id="top"><span class="ttl" id="ttl"></span><div class="seg" id="views" role="group" aria-label="View"></div>
+<div class="chips" id="chips"></div>
+<div class="zoomer"><button id="zout" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="zin" aria-label="Zoom in">+</button><button id="reset" title="Put every node back where it started">Tidy</button></div></div>
+<div id="vp"><div id="board"><div id="frames"></div><svg id="edges"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs></svg><div id="nodes"></div></div></div>
+<div class="hint" id="hint">Drag the background to move around, scroll or pinch to zoom, drag any box to rearrange.</div>
+<div class="dock"><div><span id="count" role="status"></span><span id="live" class="soft"></span><button id="recs">Pick all recommended</button><button class="main" id="send">Send answers</button></div></div>
+<dialog id="zoom" aria-label="Larger image"></dialog><dialog id="sent"></dialog>
+<script id="data" type="application/json">__DATA__</script>
+<script>{
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i)
+__SHARED_JS__
+const qs=new URLSearchParams(location.search),SHOT=qs.has('shot')
+if(SHOT)document.documentElement.classList.add('shot')
+const VIEWS=[['flow','Workflow'],['mind','Mind map'],['board','Board'],['list','List']]
+const KV='review-canvas-view:'+D._id,KP='review-canvas-pos:'+D._id
+let view=qs.get('view')||localStorage.getItem(KV)||D.view||localStorage.getItem('review-canvas-view')||'flow';if(view==='list'||!VIEWS.some(v=>v[0]===view))view='flow'
+const PALETTE=['#6328f0','#12a594','#ffb224','#ec5d5e','#3e8ef7','#d6409f']
+
+/* ---------- model: nodes, groups, edges ---------- */
+const names={},N=[],byId={},ref={},groups=[],E=[]
+const add=n=>(N.push(n),byId[n.id]=n,n)
+const say=k=>`<button type="button" class="say" data-say="${k}">Comment</button><textarea data-c="${k}" aria-label="Comment on ${esc(names[k])}" placeholder="What should change here?" hidden></textarea>`
+const nd=D.decisions.length
+add({id:'root',kind:'root',html:`${D.sample?'<p class="call unknown"><b>Sample page.</b> Picking does nothing.</p>':''}<span class="meta">${esc([D.project,nd+(nd===1?' decision':' decisions')].filter(Boolean).join(' · '))}</span><h1>${t(D.title)}</h1>${VERD[D.verdict]?`<p class="verdict v-${esc(D.verdict)}">${VERD[D.verdict]}</p>`:''}<p class="sum">${t(D.summary)}</p>`})
+;(D.context||[]).forEach((b,i)=>{const gid='c'+i,k='context-'+i;names[k]=b.title||`${b.type} in context`
+ if(b.type==='flow'){const g={id:gid,flow:true,title:b.title||'',k,cols:[]}
+  b.steps.forEach((s,j)=>{const sn=add({id:`${gid}s${j}`,kind:'step',g:gid,html:node(s,j+1),val:s.value});if(s.id)ref[s.id]=sn.id
+   if(j)E.push({a:`${gid}s${j-1}`,b:sn.id,k:'flow'})
+   const col={n:sn.id,chains:[]}
+   ;(s.branches||[]).forEach((r,m)=>{const bn=add({id:`${sn.id}b${m}`,kind:'step',sub:true,g:gid,html:`<span class="when">${t(r.when||'')}</span>${node(r)}`});if(r.id)ref[r.id]=bn.id
+    E.push({a:sn.id,b:bn.id,k:'branch'});const chain=[bn.id];let prev=bn.id
+    ;(r.then||[]).forEach((x,q)=>{const tn=add({id:`${bn.id}t${q}`,kind:'step',sub:true,g:gid,html:node(x)});E.push({a:prev,b:tn.id,k:'flow'});prev=tn.id;chain.push(tn.id)})
+    col.chains.push(chain)})
+   g.cols.push(col)})
+  groups.push(g);if(b.id)ref[b.id]=gid}
+ else{add({id:gid,kind:'card',type:b.type,g:gid,html:`${b.title?`<h3>${t(b.title)}</h3>`:''}${B[b.type](b)}${b.type==='links'?'':say(k)}`});groups.push({id:gid,flow:false,k});if(b.id)ref[b.id]=gid}})
+secs.forEach(([key,s],n)=>{const id='s-'+key;add({id,kind:'card',type:'section',g:id,html:`<h2>${n+1}. ${esc(HEAD[key]||key)}</h2><p class="lead">${t(s.answer)}</p>${src(s.links)}${(s.blocks||[]).map((b,i)=>{const k=key+'-'+i;names[k]=b.title||`${b.type} in ${key}`;return `<div>${b.title?`<h3>${t(b.title)}</h3>`:''}${B[b.type](b)}${b.type==='links'?'':say(k)}</div>`}).join('')}`});groups.push({id,flow:false});ref[key]=id})
+const cols=q=>q.options?.some(o=>o.demo)?Math.min(3,q.options.length):Math.max(2,q.options?.length||0)
+const opt=(q,o,n)=>`<label class="opt${o.id==='discuss'?' talk':''}">${optBody(q,o,n)}</label>`
+const TALK={id:'discuss',label:'Other',note:'Leave notes'}
+const dblocks=(list,where)=>(list||[]).map((b,i)=>{names[where+'-'+i]=b.title||`${b.type} in ${where}`;return `<div>${b.title?`<h3>${t(b.title)}</h3>`:''}${B[b.type](b)}</div>`}).join('')
+D.decisions.forEach((q,n)=>{add({id:'d-'+q.id,kind:'decision',q:q.id,html:`<div class="qh">${disc('',n+1)}<div><h2>${t(q.question)}</h2>${q.why?`<p class="soft">${t(q.why)}</p>`:''}</div></div>${q.links?.length?`<p class="src">${q.links.map(i=>`<a href="${url(i.url)}" target="_blank" rel="noopener">${esc(i.label)}</a>`).join('')}</p>`:''}${dblocks(q.blocks,q.id)}
+${q.confirm?'<span class="pill sure">Takes effect once you send, so pick this one yourself</span>':''}
+${q.kind==='each'?`<div class="grid">${q.items.map(p=>tile(p,q.id)).join('')}</div><button type="button" data-all="${q.id}" style="justify-self:start">Approve the rest</button>`:`<div class="opts" style="--n:${cols(q)}" role="group" aria-label="${esc(q.question)}">${[...q.options,TALK].map((o,n)=>opt(q,o,n)).join('')}</div>`}
+<button type="button" class="say" data-open="${q.id}">Add a note</button><textarea hidden data-note="${q.id}" aria-label="Note on: ${esc(q.question)}" placeholder="Your note"></textarea>`})
+ const to=[].concat(q.attach||[]).map(r=>ref[r]||(byId[r]||groups.some(g=>g.id===r)?r:null)).filter(Boolean)
+ for(const a of to.length?to:['root'])E.push({a,b:'d-'+q.id,k:'decision',q:q.id})})
+add({id:'overall',kind:'note',html:`<h3>Anything else?</h3><textarea id="overall" aria-label="Anything else" placeholder="Anything to change, or to do differently next time"></textarea>`})
+if(D.details?.length)add({id:'details',kind:'card',html:`<details><summary>Details, if you want them</summary><div>${dblocks(D.details,'details')}</div></details>`})
+
+/* ---------- render ---------- */
+const W={root:1000,step:190,decision:760,note:760,card:480}
+const WIDE={images:640,compare:760,pins:680,video:720,products:640,table:560,bars:560,callout:420,text:420,stats:560,section:720,funnel:760,people:480,donut:500,timeline:980,demo:640}
+const BOARD_WIDE={images:760,compare:820,pins:760,video:760,products:760,bars:560}
+const el={}
+$('nodes').innerHTML=N.map(n=>`<div class="gn ${n.kind==='step'?'stp'+(n.sub?' sub':''):n.kind}" data-n="${n.id}">${n.html}</div>`).join('')
+for(const n of N)el[n.id]=document.querySelector(`[data-n="${n.id}"]`)
+$('frames').innerHTML=groups.filter(g=>g.flow).map(g=>`<div class="frame" data-f="${g.id}"><div class="lab" data-f="${g.id}"><span>${t(g.title)}</span>${say(g.k)}</div></div>`).join('')
+const fr={};document.querySelectorAll('.frame').forEach(f=>fr[f.dataset.f]=f)
+D.decisions.forEach((q,n)=>{for(const e of E.filter(e=>e.q===q.id&&e.a!=='root')){const h=fr[e.a]?.querySelector('.lab')||el[e.a]?.querySelector('.vis')||el[e.a];if(!h)continue
+ const b=document.createElement('button');b.type='button';b.className='qpin';b.dataset.go=q.id;b.dataset.pin=1;b.textContent=n+1;b.title=q.question;b.setAttribute('aria-label',`Go to decision ${n+1}: ${q.question}`);const same=h.querySelectorAll('.qpin').length;if(same)b.style.translate=`${same*(h.matches(".vis,.lab")?h.matches(".lab")?0:42:-42)}px 0`;h.append(b)}})
+liven(document)
+$('ttl').textContent=D.title.replace(/\*\*/g,'')
+$('views').innerHTML=VIEWS.map(([k,l])=>`<button type="button" data-view="${k}">${l}</button>`).join('')
+$('chips').innerHTML=`<span>Decisions</span>`+D.decisions.map((q,n)=>`<button type="button" data-go="${q.id}" title="${esc(q.question)}">${n+1}</button>`).join('')
+
+let P={},SZ={},F={},OV={}
+try{const o=JSON.parse(localStorage.getItem(KP));if(o&&o.v===D._version)OV=o.p||{}}catch{}
+function widths(){for(const n of N){let w=W[n.kind]||440;if(n.kind==='root'&&view==='mind')w=460;if(n.kind==='decision'){const q=D.decisions.find(q=>q.id===n.q);if(q.options?.some(o=>o.demo))w=cols(q)>2?1080:820}if(n.kind==='card'&&n.type)w=(view==='board'&&BOARD_WIDE[n.type])||WIDE[n.type]||440;el[n.id].style.width=w+'px'}}
+let AN={}
+function measure(){SZ={};AN={};for(const n of N){const e=el[n.id];SZ[n.id]=[e.offsetWidth,e.offsetHeight]
+ if(n.kind==='step'){const v=e.querySelector('.vis>:first-child');let x=0,y=0,o=v;while(o&&o!==e){x+=o.offsetLeft;y+=o.offsetTop;o=o.offsetParent}AN[n.id]=[x,y,v.offsetWidth,v.offsetHeight]}}}
+const LAB=84,PAD=32,GX=46,GY=46
+function flowBlock(g,mirror){const pos={};let x=PAD,h=0;const cols=[],mid=Math.max(...g.cols.map(c=>AN[c.n][1]+AN[c.n][3]/2))
+ for(const c of g.cols){let cw=SZ[c.n][0],y0=LAB+mid-(AN[c.n][1]+AN[c.n][3]/2),y=y0+SZ[c.n][1]+GY;const items=[[c.n,y0]]
+  for(const ch of c.chains)for(const id of ch){items.push([id,y]);y+=SZ[id][1]+GY*.8;cw=Math.max(cw,SZ[id][0])}
+  cols.push({items,cw,x});h=Math.max(h,y);x+=cw+GX}
+ const w=x-GX+PAD
+ for(const c of cols)for(const [id,y] of c.items)pos[id]=[mirror?w-c.x-c.cw+(c.cw-SZ[id][0]):c.x,y]
+ return{pos,w,h:h-GY+PAD}}
+function place(pos,ox,oy){for(const id in pos)P[id]=[pos[id][0]+ox,pos[id][1]+oy]}
+function layout(){P={}
+ const decs=D.decisions.map(q=>'d-'+q.id),rootW=SZ.root[0]
+ if(view==='flow'){
+  let y=SZ.root[1]+64,right=rootW
+  const boxes=groups.map(g=>g.flow?{g,...flowBlock(g)}:{g,w:SZ[g.id][0],h:SZ[g.id][1]}),MAX=Math.max(1700,...boxes.map(b=>b.w))
+  // Drop each panel into the highest gap it fits, left first, so the poster has no holes.
+  const put=[],G=40,hit=(x,y,b)=>put.find(o=>x<o.x+o.w+G&&o.x<x+b.w+G&&y<o.y+o.h+G&&o.y<y+b.h+G)
+  for(const b of boxes){let best=null;for(const x of new Set([0,...put.map(o=>o.x+o.w+G)])){if(x&&x+b.w>MAX)continue;let yy=y,o;while(o=hit(x,yy,b))yy=o.y+o.h+G;if(!best||yy<best[1]-1||yy<best[1]+1&&x<best[0])best=[x,yy]}
+   put.push({x:best[0],y:best[1],w:b.w,h:b.h});if(b.pos)place(b.pos,...best);else P[b.g.id]=best;right=Math.max(right,best[0]+b.w)}
+  y=Math.max(y,...put.map(o=>o.y+o.h+G))
+  if(SZ.details){P.details=[0,y];y+=SZ.details[1]}
+  let DX=right+90,cy=0,colW=0;const TALL=Math.max(y,1700);P.root=[0,0]
+  for(const id of decs){if(cy&&cy+SZ[id][1]>TALL){DX+=colW+56;cy=colW=0}P[id]=[DX,cy];cy+=SZ[id][1]+44;colW=Math.max(colW,SZ[id][0])}
+  P.overall=[DX,cy]}
+ else if(view==='mind'){const blocks=[]
+  for(const g of groups){if(g.flow){const b=flowBlock(g,false);blocks.push({g,b,w:b.w,h:b.h})}else blocks.push({g,w:SZ[g.id][0],h:SZ[g.id][1]})}
+  const right=[...decs.map(id=>({id,w:SZ[id][0],h:SZ[id][1]})),{id:'overall',w:SZ.overall[0],h:SZ.overall[1]}]
+  if(SZ.details)blocks.push({id:'details',w:SZ.details[0],h:SZ.details[1]})
+  // split context branches between left and right so both sides are about the same height
+  const L=[],R=[];let lh=0,rh=right.reduce((s,x)=>s+x.h+60,0)
+  for(const bl of blocks){if(lh<=rh*1.15){L.push(bl);lh+=bl.h+60}else{R.push(bl);rh+=bl.h+60}}
+  const rh0=SZ.root[1],cx=0,cy=0;P.root=[-rootW/2,-rh0/2]
+  const stack=(list,side)=>{const tot=list.reduce((s,x)=>s+x.h,0)+(list.length-1)*60;let y=-tot/2
+   for(const it of list){const x=side<0?-rootW/2-220-it.w:rootW/2+220
+    if(it.b){place(it.b.pos,x,y)}else P[it.g?it.g.id:it.id]=[x,y]
+    y+=it.h+60}}
+  stack(L,-1);stack([...R,...right],1)}
+ else{ // board: shelves of cards, visuals first, decisions in their own row
+  const vis=groups.map(g=>g.id)
+  let y=0;const MAXW=2400
+  const shelf=ids=>{let x=0,h=0;for(const id of ids){const isF=fr[id],b=isF?flowBlock(groups.find(g=>g.id===id)):null,w=b?b.w:SZ[id][0],hh=b?b.h:SZ[id][1]
+    if(x&&x+w>MAXW){y+=h+60;x=0;h=0}
+    if(b)place(b.pos,x,y);else P[id]=[x,y];x+=w+60;h=Math.max(h,hh)}y+=h+80}
+  shelf(['root']);shelf([...decs,'overall']);shelf(vis);if(SZ.details)shelf(['details'])}
+ const ov=OV[view]||{};for(const id in ov)if(P[id])P[id]=ov[id]}
+function bbox(gid){const ids=N.filter(n=>n.g===gid&&n.kind==='step').map(n=>n.id);if(!ids.length)return null
+ let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;for(const id of ids){const[x,y]=P[id],[w,h]=SZ[id];x1=Math.min(x1,x);y1=Math.min(y1,y);x2=Math.max(x2,x+w);y2=Math.max(y2,y+h)}
+ return{x:x1-PAD,y:y1-LAB,w:x2-x1+2*PAD,h:y2-y1+LAB+PAD}}
+function rect(id){if(fr[id])return F[id];const p=P[id];return p&&{x:p[0],y:p[1],w:SZ[id][0],h:SZ[id][1]}}
+// Unattached decisions get no wire: a line from the title would pass behind other boxes and look attached to them.
+function edgesFor(){const out=[...E]
+ if(view==='mind'){for(const g of groups)out.push({a:'root',b:g.id,k:'trunk',g:g.id});for(const q of D.decisions)out.push({a:'root',b:'d-'+q.id,k:'trunk',g:'d-'+q.id});out.push({a:'root',b:'overall',k:'trunk',g:'overall'});if(SZ.details)out.push({a:'root',b:'details',k:'trunk',g:'details'})}
+ return out.filter(e=>!(e.k==='decision'&&e.a==='root'&&(view==='mind'||groups.length)))}
+function path(a,b,kind){const ac=[a.x+a.w/2,a.y+a.h/2],bc=[b.x+b.w/2,b.y+b.h/2],dx=bc[0]-ac[0],dy=bc[1]-ac[1]
+ let s,e,c1,c2
+ if(kind==='branch'||Math.abs(dy)>Math.abs(dx)*1.4&&Math.abs(dx)<Math.max(a.w,b.w)/2){const dn=dy>0;s=[ac[0],dn?a.y+a.h:a.y];e=[bc[0],dn?b.y:b.y+b.h];const m=(e[1]-s[1])/2;c1=[s[0],s[1]+m];c2=[e[0],e[1]-m]}
+ else{const r=dx>0;s=[r?a.x+a.w:a.x,ac[1]];e=[r?b.x:b.x+b.w,bc[1]];const m=(e[0]-s[0])/2;c1=[s[0]+m,s[1]];c2=[e[0]-m,e[1]]}
+ return `M${s} C${c1} ${c2} ${e}`}
+const colorOf={};groups.forEach((g,i)=>colorOf[g.id]=PALETTE[i%PALETTE.length]);D.decisions.forEach(q=>colorOf['d-'+q.id]='var(--blue)');colorOf.overall='#64748b';colorOf.details='#94a3b8'
+function draw(){for(const n of N){const p=P[n.id],e=el[n.id];if(!p){e.hidden=true;continue}e.hidden=false;e.style.left=p[0]+'px';e.style.top=p[1]+'px'
+  e.style.setProperty('--bc',colorOf[n.g||n.id]||'var(--line)')}
+ F={};for(const g of groups)if(g.flow){const b=bbox(g.id);F[g.id]=b;Object.assign(fr[g.id].style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'})}
+ const svg=$('edges'),defs=svg.querySelector('defs').outerHTML
+ const vis=id=>{const p=P[id],a=AN[id];return a&&{x:p[0]+a[0],y:p[1]+a[1],w:a[2],h:a[3]}}
+ svg.innerHTML=defs+edgesFor().map(e=>{let a=rect(e.a),b=rect(e.b);if(!a||!b)return''
+  if(e.k==='flow'&&!byId[e.b].sub){const u=vis(e.a),v=vis(e.b),va=byId[e.a].val,vb=byId[e.b].val,G=10
+   const x1=u.x+u.w+G,x2=v.x-G,y1=u.y+u.h/2,y2=v.y+v.h/2
+   if(x2>x1){const m=(x1+x2)/2
+    if(typeof va==='number'&&typeof vb==='number'){const M=Math.max(...N.filter(n=>n.g===byId[e.a].g&&typeof n.val==='number').map(n=>n.val),1),wa=Math.max(4,va/M*76)/2,wb=Math.max(4,vb/M*76)/2,X1=x1-G-14,X2=x2+G+14
+     return `<path class="rib" d="M${X1} ${y1-wa}C${m} ${y1-wa} ${m} ${y2-wb} ${X2} ${y2-wb}V${y2+wb}C${m} ${y2+wb} ${m} ${y1+wa} ${X1} ${y1+wa}Z"/><path class="mid" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}"/>${vb<va?`<text x="${m}" y="${Math.max(y1+wa,y2+wb)+22}">−${(va-vb).toLocaleString()}</text>`:''}`}
+    return `<path class="flow" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2-4} ${y2}"/>`}}
+  if(e.k==='branch'||e.k==='flow'){a={...a,y:a.y+4,h:a.h};b={...b,y:b.y-6}}
+  const arrow=e.k!=='trunk'?' marker-end="url(#ar)"':''
+  return `<path class="${e.k==='flow'?'branch':e.k}" data-q="${e.q||''}"${e.g?` style="--bc:${colorOf[e.g]}"`:''} d="${path(a,b,e.k==='flow'?'branch':e.k)}"${arrow}/>`}).join('')}
+
+/* ---------- pan, zoom, drag ---------- */
+let k=1,tx=40,ty=40
+const vp=$('vp'),board=$('board')
+function apply(){board.style.transform=`translate(${tx}px,${ty}px) scale(${k})`;vp.style.backgroundSize=`${24*k}px ${24*k}px`;vp.style.backgroundPosition=`${tx}px ${ty}px`}
+function bounds(){let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;const all=[...N.filter(n=>P[n.id]).map(n=>rect(n.id)),...Object.values(F)]
+ for(const r of all){x1=Math.min(x1,r.x);y1=Math.min(y1,r.y);x2=Math.max(x2,r.x+r.w);y2=Math.max(y2,r.y+r.h)}return{x1,y1,x2,y2}}
+function fit(min=SHOT?0.05:0.55){const b=bounds(),vw=vp.clientWidth,vh=vp.clientHeight
+ k=Math.min(1,(vw-60)/(b.x2-b.x1),(vh-60)/(b.y2-b.y1));let left=false;if(k<min){k=min;left=true}
+ tx=left?30-b.x1*k:(vw-(b.x2-b.x1)*k)/2-b.x1*k;ty=left?30-b.y1*k:(vh-(b.y2-b.y1)*k)/2-b.y1*k;apply()}
+function zoomAt(f,cx,cy){const nk=Math.min(2.2,Math.max(0.05,k*f));tx=cx-(cx-tx)*nk/k;ty=cy-(cy-ty)*nk/k;k=nk;apply()}
+let gl;const glide=()=>{board.style.transition=vp.style.transition='all .5s cubic-bezier(.3,.7,.2,1)';clearTimeout(gl);gl=setTimeout(()=>board.style.transition=vp.style.transition='',520)}
+function flyTo(id){const r=rect(id),vw=vp.clientWidth,vh=vp.clientHeight;k=Math.min(1,Math.max(0.7,k));tx=vw/2-(r.x+r.w/2)*k;ty=r.h*k>vh-60?30-r.y*k:vh/2-(r.y+r.h/2)*k;touched=true;glide();apply()
+ el[id].animate([{boxShadow:'0 0 0 6px var(--blue)'},{boxShadow:'0 0 0 0 transparent'}],{duration:1200})}
+vp.addEventListener('wheel',e=>{e.preventDefault();touched=true;const r=vp.getBoundingClientRect()
+ if(e.ctrlKey||e.metaKey)zoomAt(Math.exp(-e.deltaY*0.01),e.clientX-r.left,e.clientY-r.top);else{tx-=e.deltaX;ty-=e.deltaY;apply()}},{passive:false})
+vp.addEventListener('scroll',()=>{if(!vp.scrollLeft&&!vp.scrollTop)return;tx-=vp.scrollLeft;ty-=vp.scrollTop;vp.scrollTo(0,0);touched=true;apply()})
+let drag=null
+const SKIP='input,textarea,button,a,label,select,video,summary,.pic,[data-zoom],.say'
+vp.addEventListener('pointerdown',e=>{if(e.button!==0)return;board.style.transition=vp.style.transition='';const r=vp.getBoundingClientRect()
+ const lab=e.target.closest('.lab'),node=e.target.closest('.gn')
+ if(e.target.closest(SKIP))return
+ e.preventDefault()
+ if(lab){const gid=lab.dataset.f,ids=N.filter(n=>n.g===gid&&n.kind==='step').map(n=>n.id);drag={ids,x:e.clientX,y:e.clientY,start:ids.map(id=>[...P[id]])}}
+ else if(node){const id=node.dataset.n;drag={ids:[id],x:e.clientX,y:e.clientY,start:[[...P[id]]]};node.classList.add('dragging')}
+ else drag={pan:true,x:e.clientX,y:e.clientY,tx,ty},vp.classList.add('panning')
+ vp.setPointerCapture(e.pointerId);$('hint').hidden=true;touched=true})
+vp.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ if(drag.pan){tx=drag.tx+dx;ty=drag.ty+dy;apply();return}
+ drag.ids.forEach((id,i)=>P[id]=[drag.start[i][0]+dx/k,drag.start[i][1]+dy/k]);drag.moved=true;draw()})
+vp.addEventListener('pointerup',()=>{if(drag&&!drag.pan&&drag.moved){OV[view]??={};for(const id of drag.ids)OV[view][id]=P[id];try{localStorage.setItem(KP,JSON.stringify({v:D._version,p:OV}))}catch{}}
+ document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));vp.classList.remove('panning');drag=null})
+$('zin').onclick=()=>zoomAt(1.2,vp.clientWidth/2,vp.clientHeight/2);$('zout').onclick=()=>zoomAt(1/1.2,vp.clientWidth/2,vp.clientHeight/2)
+$('fit').onclick=()=>{glide();fit(0.05)};$('reset').onclick=()=>{delete OV[view];try{localStorage.setItem(KP,JSON.stringify({v:D._version,p:OV}))}catch{};layout();draw();fit()}
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='+'||e.key==='=')$('zin').click();else if(e.key==='-')$('zout').click();else if(e.key==='0')$('fit').click()})
+let relay=0
+const ro=new ResizeObserver(()=>{if(!SZ.root)return;cancelAnimationFrame(relay);relay=requestAnimationFrame(()=>{const old=JSON.stringify(SZ);measure();if(JSON.stringify(SZ)===old)return;layout();draw();if(!touched)fit()})})
+for(const n of N)ro.observe(el[n.id])
+let touched=false
+
+function setView(v){if(v==='list'){location.href='list.html';return}view=v;try{localStorage.setItem(KV,v);localStorage.setItem('review-canvas-view',v)}catch{}
+ document.body.className='v-'+v;document.querySelectorAll('[data-view]').forEach(b=>b.ariaPressed=b.dataset.view===v)
+ widths();measure();layout();draw();fit()}
+
+/* ---------- answers (same format as the list page, shared through localStorage) ---------- */
+const KEY='review-canvas:'+D._id;let S={a:{},c:{},overall:''}
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o){S.overall=o.v!==D._version&&o.sent===o.overall?'':o.overall||'';S.sent=o.v===D._version?o.sent:undefined;if(o.v===D._version)S.c=o.c||{};for(const q of D.decisions)if(o.a?.[q.id]?.key===q._key)S.a[q.id]=o.a[q.id]}}catch{}
+const A=q=>S.a[q.id]??={key:q._key,pick:[],items:{},note:''},Q=id=>D.decisions.find(q=>q.id===id)
+const answered=q=>q.kind==='each'?q.items.every(i=>A(q).items[i.id]):A(q).pick.length>0
+function paint(){for(const q of D.decisions){const a=A(q),x=el['d-'+q.id];x.classList.toggle('answered',answered(q))
+ document.querySelectorAll(`[data-go="${q.id}"]`).forEach(b=>b.classList.toggle('ok',answered(q)))
+ x.querySelectorAll('input').forEach(i=>i.checked=a.pick.includes(i.value))
+ x.querySelectorAll('.each').forEach(e=>{const v=a.items[e.dataset.item];e.children[0].ariaPressed=v==='approve';e.children[1].ariaPressed=v==='reject'})
+ const n=x.querySelector('[data-note]');if(n.value!==a.note)n.value=a.note;if(a.note||a.pick.includes('discuss'))n.hidden=false;x.querySelector('[data-open]').hidden=!n.hidden}
+ document.querySelectorAll('[data-c]').forEach(x=>{const v=S.c[x.dataset.c]||'';if(x.value!==v)x.value=v;if(v)x.hidden=false})
+ if($('overall').value!==S.overall)$('overall').value=S.overall
+ const n=D.decisions.filter(answered).length;$('count').textContent=`${n} of ${D.decisions.length} answered`
+ try{localStorage.setItem(KEY,JSON.stringify({...S,v:D._version}))}catch{}}
+$('recs').hidden=!D.decisions.some(q=>recs(q).length&&!q.confirm&&q.kind!=='each')
+document.addEventListener('change',e=>{const m=e.target.name?.match(/^q-(.+)/);if(!m)return;const q=Q(m[1]),v=e.target.value,a=A(q)
+ a.pick=q.multi&&v!=='discuss'?(e.target.checked?[...a.pick.filter(x=>x!=='discuss'),v]:a.pick.filter(x=>x!==v)):[v];paint()})
+document.addEventListener('input',e=>{const d=e.target.dataset;if(d.note)A(Q(d.note)).note=e.target.value;else if(d.c)S.c[d.c]=e.target.value;else if(e.target.id==='overall')S.overall=e.target.value;else return;paint()})
+document.addEventListener('click',e=>{const b=e.target.closest('button,[data-zoom]');if(!b)return;const d=b.dataset
+ if(d.view)setView(d.view)
+ else if(d.go)flyTo('d-'+d.go)
+ else if(d.zoom){e.preventDefault();$('zoom').innerHTML=zoomed(d.zoom);$('zoom').showModal()}
+ else if(d.open){const x=document.querySelector(`[data-note="${d.open}"]`);x.hidden=false;b.hidden=true;x.focus()}
+ else if(d.say){const x=b.parentElement.querySelector(`[data-c="${d.say}"]`);x.hidden=false;x.focus()}
+ else if(d.at){const v=b.closest('.chaps').previousElementSibling;v.currentTime=+d.at;v.play().catch(()=>{})}
+ else if(d.all){const q=Q(d.all);q.items.forEach(i=>A(q).items[i.id]??='approve');paint()}
+ else if(b.parentElement.dataset.item){const p=b.parentElement.dataset,v=b.classList.contains('y')?'approve':'reject',it=A(Q(p.q)).items;if(it[p.item]===v)delete it[p.item];else it[p.item]=v;paint()}})
+document.addEventListener('mouseover',e=>{const pin=e.target.closest('.qpin'),g=pin?{dataset:{n:'d-'+pin.dataset.go}}:e.target.closest('.gn.decision');document.querySelectorAll('#edges path.hot').forEach(p=>p.classList.remove('hot'));if(g)document.querySelectorAll(`#edges path[data-q="${g.dataset.n.slice(2)}"]`).forEach(p=>p.classList.add('hot'))})
+$('zoom').onclick=e=>e.target.tagName!=='VIDEO'&&$('zoom').close();$('zoom').onclose=()=>$('zoom').innerHTML=''
+document.addEventListener('error',e=>{if(e.target.tagName==='IMG'){const s=document.createElement('span');s.className='broken';s.textContent="This image didn't load";e.target.replaceWith(s)}},true)
+$('recs').onclick=()=>{for(const q of D.decisions)if(recs(q).length&&!q.confirm&&q.kind!=='each'&&!A(q).pick.length)A(q).pick=recs(q);paint()}
+function result(){const L=[(D.sample?'SAMPLE, choices are not decisions. ':'')+`Review: ${D.title}`],answers=D.decisions.map((q,n)=>{const a=A(q),r={id:q.id,question:q.question,answered:answered(q),note:a.note.trim()};L.push('',`${n+1}. ${q.question}`)
+  if(q.kind==='each'){r.items=Object.fromEntries(q.items.map(i=>[i.id,a.items[i.id]||'no answer']));for(const v of['approve','reject','no answer']){const x=q.items.filter(i=>r.items[i.id]===v);if(x.length)L.push(`   ${v}: ${x.map(i=>`${i.title} [${i.id}]`).join('; ')}`)}}
+  else{r.choice=a.pick;const o=[...q.options,TALK];L.push('   '+(a.pick.length?a.pick.map(p=>`${o.find(x=>x.id===p).label} [${p}]`).join('; '):'NO ANSWER (not an approval)'))}
+  if(r.note)L.push(`   Note: ${r.note}`);return r})
+ const comments=Object.entries(S.c).filter(([k,v])=>v.trim()&&names[k]).map(([k,v])=>({on:names[k],text:v.trim()}))
+ if(comments.length)L.push('','Comments:',...comments.map(c=>`   On "${c.on}": ${c.text}`))
+ if(S.overall.trim())L.push('',`Anything else: ${S.overall.trim()}`)
+ return{review:D._id,version:D._version,answers,comments,overall:S.overall.trim(),text:L.join('\n')}}
+function tell(h,p,text){$('sent').innerHTML=`<h2>${h}</h2><p>${p}</p>${text?'<pre></pre><button type="button" class="main" id="copy">Copy answers</button>':''}<button type="button" id="shut">Close</button>`
+ if(text){$('sent').querySelector('pre').textContent=text;$('copy').onclick=()=>navigator.clipboard.writeText(text).then(()=>$('copy').textContent='Copied',()=>$('copy').textContent='Select the text above and copy it')}
+ $('shut').onclick=()=>$('sent').close();$('sent').showModal()}
+$('send').onclick=async()=>{const r=result(),left=r.answers.filter(a=>!a.answered).length,btn=$('send')
+ if(!r.comments.length&&!r.overall&&!r.answers.some(x=>x.note||x.choice?.length||Object.values(x.items||{}).some(v=>v!=='no answer')))return tell('Nothing to send yet','Pick an option or leave a comment first.')
+ btn.disabled=true
+ try{if(location.protocol==='file:')throw 0
+  const x=await fetch('feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(r)})
+  if(x.status===409)tell('This page was updated','Reload it to see the new version. Answers to questions that stayed the same are kept.')
+  else if(!x.ok)throw 0
+  else{S.sent=S.overall;paint();const on=(await x.json()).listening;tell('Sent',(left?`${left} left without an answer, so nothing happens on ${left===1?'that one':'those'}. `:'')+(on?'The agent has your answers and is continuing now. ':'Your answers are saved, but no agent is listening. Type “I answered” in the chat that made this page. ')+'You can change an answer and send again.')}
+ }catch{tell("Couldn't send from here",'Copy your answers and paste them in the chat.',r.text)}btn.disabled=false}
+paint();setView(view)
+if(document.fonts)document.fonts.ready.then(()=>{measure();layout();draw();fit()})
+const live=async()=>{try{$('live').textContent=(await(await fetch('status')).json()).listening?'Agent is listening':'No agent listening'}catch{$('live').textContent=''}}
+if(location.protocol!=='file:'&&!SHOT){live();setInterval(()=>document.hidden||live(),4000)}
+}</script></body></html>

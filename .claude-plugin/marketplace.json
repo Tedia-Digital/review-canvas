@@ -1,0 +1,6 @@
+{
+  "name": "tedia-digital",
+  "owner": { "name": "Tedia Digital" },
+  "description": "Free agent skills from Tedia Digital.",
+  "plugins": [{ "name": "review-canvas", "source": "./", "description": "Your agent shows you decisions on a visual canvas in your browser, and your answers go back to the agent." }]
+}

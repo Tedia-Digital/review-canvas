@@ -1,0 +1,10 @@
+{
+  "name": "review-canvas",
+  "description": "Your agent shows you decisions on a visual canvas in your browser, and your answers go back to the agent.",
+  "version": "1.0.0",
+  "author": { "name": "Joe Sasson", "url": "https://tediadigital.com" },
+  "homepage": "https://github.com/Tedia-Digital/review-canvas",
+  "repository": "https://github.com/Tedia-Digital/review-canvas",
+  "license": "MIT",
+  "keywords": ["review", "canvas", "decisions", "approval", "visual", "infographic", "human-in-the-loop"]
+}

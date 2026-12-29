@@ -1,0 +1,95 @@
+"""Build the example, then answer it over HTTP the way the page does."""
+import json, os, shutil, subprocess, sys, tempfile, unittest, urllib.error, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent / "skills/review-canvas"
+SCRIPT, EXAMPLE, PORT = ROOT / "scripts/review.py", ROOT / "assets/example", "8796"
+
+
+class ReviewCanvas(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp()).resolve()
+        cls.env = {**os.environ, "REVIEW_CANVAS_PORT": PORT, "REVIEW_CANVAS_STORE": str(cls.tmp / "store")}
+        cls.folder = cls.tmp / "example"
+        shutil.copytree(EXAMPLE, cls.folder)
+        r = cls.run_it("open", cls.folder, "--no-browser")
+        assert r.returncode == 0, r.stderr
+        cls.url = r.stdout.strip().splitlines()[-1]
+
+    @classmethod
+    def tearDownClass(cls):
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health") as r:
+            os.kill(json.load(r)["pid"], 15)
+
+    @classmethod
+    def run_it(cls, *args):
+        return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], env=cls.env, capture_output=True, text=True, encoding="utf-8")
+
+    def edited(self, change):
+        folder = Path(tempfile.mkdtemp(dir=self.tmp)) / "r"
+        shutil.copytree(EXAMPLE, folder)
+        d = json.loads((folder / "review.json").read_text(encoding="utf-8"))
+        change(d)
+        (folder / "review.json").write_text(json.dumps(d), encoding="utf-8")
+        return self.run_it("build", folder)
+
+    def post(self, body, **headers):
+        req = urllib.request.Request(self.url + "feedback", json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def status(self, path):
+        try:
+            with urllib.request.urlopen(self.url + path) as r:
+                return r.status, r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers
+
+    def version(self):
+        return json.loads(next((self.tmp / "store").glob("example-*.json")).read_text(encoding="utf-8"))["version"]
+
+    def test_example_has_no_warnings(self):
+        r = self.run_it("build", self.folder)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+
+    def test_new_review_builds(self):
+        folder = self.tmp / "fresh"
+        self.assertEqual(self.run_it("new", folder).returncode, 0)
+        self.assertEqual(self.run_it("build", folder).returncode, 0)
+
+    def test_answers_round_trip(self):
+        self.assertEqual(self.post({"version": "old", "text": "x"}), 409)
+        self.assertEqual(self.post({"version": self.version(), "text": "1. Which form? Email and password ✓"}), 200)
+        r = self.run_it("wait", self.folder)
+        self.assertIn("Email and password ✓", r.stdout)
+
+    def test_other_sites_cannot_answer(self):
+        body = {"version": self.version(), "text": "x"}
+        self.assertEqual(self.post(body, Origin="https://evil.example"), 403)
+        self.assertEqual(self.post(body, Origin="null"), 403)
+        self.assertEqual(self.post(body, Host="evil.example"), 403)
+
+    def test_files_outside_the_review_stay_private(self):
+        self.assertEqual(self.status("..%2Fstore%2Fserver.log")[0], 404)
+        self.assertEqual(self.status(".waiting")[0], 404)
+
+    def test_demos_are_sandboxed(self):
+        code, headers = self.status("form-short.html")
+        self.assertEqual((code, headers["Content-Security-Policy"]), (200, "sandbox allow-scripts"))
+
+    def test_limits(self):
+        self.assertIn("words on show", self.edited(lambda d: d["context"].append({"type": "text", "text": "word " * 500})).stderr)
+        self.assertIn("the limit is 5", self.edited(lambda d: d["decisions"].extend(d["decisions"])).stderr)
+        self.assertIn("no step or block", self.edited(lambda d: d["decisions"][0].update(attach=["nope"])).stderr)
+        self.assertIn("no icon called", self.edited(lambda d: d["context"][0]["steps"][0].update(icon="nope")).stderr)
+
+    def test_zero_is_a_real_number(self):
+        self.assertEqual(self.edited(lambda d: d["context"][1].update(value=0)).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

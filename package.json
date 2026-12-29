@@ -1,0 +1,16 @@
+{
+  "name": "review-canvas",
+  "version": "1.0.0",
+  "description": "An agent skill that shows you decisions on a visual canvas in your browser and sends your answers back to your coding agent.",
+  "type": "module",
+  "bin": { "review-canvas": "bin/cli.mjs" },
+  "files": ["bin", "skills", "LICENSE"],
+  "scripts": { "test": "python3 -m unittest discover -s test -v" },
+  "engines": { "node": ">=18" },
+  "repository": { "type": "git", "url": "git+https://github.com/Tedia-Digital/review-canvas.git" },
+  "homepage": "https://github.com/Tedia-Digital/review-canvas#readme",
+  "bugs": "https://github.com/Tedia-Digital/review-canvas/issues",
+  "author": "Joe Sasson (https://tediadigital.com)",
+  "license": "MIT",
+  "keywords": ["agent-skill", "claude-code", "codex", "cursor", "gemini-cli", "review", "canvas", "human-in-the-loop", "approval"]
+}

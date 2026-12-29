@@ -1,0 +1,204 @@
+{
+  "sample": true,
+  "title": "How should we fix the Fernly sign-up?",
+  "project": "Fernly, an invented plant care app",
+  "summary": "Most people who start signing up never add a plant. They leave in two places, and I'd fix both this week.",
+  "context": [
+    {
+      "type": "flow",
+      "id": "path",
+      "title": "Where people drop off",
+      "steps": [
+        {
+          "id": "open",
+          "title": "Opens sign-up",
+          "icon": "smartphone",
+          "value": 1000,
+          "status": "today"
+        },
+        {
+          "id": "form",
+          "title": "Fills in the form",
+          "value": 460,
+          "status": "problem",
+          "label": "Eight fields",
+          "video": "filling.mp4"
+        },
+        {
+          "id": "email",
+          "title": "Confirms by email",
+          "value": 290,
+          "status": "changed",
+          "label": "Link lasts 10 minutes",
+          "branches": [
+            {
+              "id": "late",
+              "when": "Clicks too late",
+              "title": "Hits this page",
+              "status": "problem",
+              "image": "expired.png"
+            }
+          ]
+        },
+        {
+          "id": "plant",
+          "title": "Adds a first plant",
+          "value": 210,
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "type": "people",
+      "title": "Who makes it to the end",
+      "value": 21,
+      "of": 100,
+      "icon": "sprout",
+      "tone": "good",
+      "label": "add a plant after they open the sign-up page."
+    },
+    {
+      "type": "timeline",
+      "id": "day",
+      "title": "When people click the email link",
+      "items": [
+        {
+          "at": "9am",
+          "label": "Email arrives",
+          "icon": "mail"
+        },
+        {
+          "at": "9:10am",
+          "label": "Link stops working",
+          "icon": "lock"
+        },
+        {
+          "at": "12:30pm",
+          "to": "2pm",
+          "label": "Lunch break clicks",
+          "icon": "utensils"
+        },
+        {
+          "at": "6pm",
+          "to": "9pm",
+          "label": "Evening clicks",
+          "icon": "moon"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "form",
+      "attach": [
+        "form"
+      ],
+      "question": "Which form should people see?",
+      "why": "Try each one. They work.",
+      "recommend": "short",
+      "links": [
+        {
+          "label": "Current form",
+          "url": "https://example.com/signup"
+        }
+      ],
+      "options": [
+        {
+          "id": "long",
+          "label": "Keep all eight fields",
+          "note": "Nothing changes.",
+          "demo": "form-long.html",
+          "size": [
+            400,
+            520
+          ]
+        },
+        {
+          "id": "short",
+          "label": "Email and password",
+          "note": "We ask the rest inside the app.",
+          "demo": "form-short.html",
+          "size": [
+            400,
+            520
+          ]
+        },
+        {
+          "id": "link",
+          "label": "Email only",
+          "note": "People get a sign-in link each time.",
+          "demo": "form-link.html",
+          "size": [
+            400,
+            520
+          ]
+        }
+      ]
+    },
+    {
+      "id": "expiry",
+      "attach": [
+        "email",
+        "day"
+      ],
+      "question": "How long should the email link work?",
+      "recommend": "day",
+      "links": [
+        {
+          "label": "Error page",
+          "url": "https://example.com/expired"
+        }
+      ],
+      "options": [
+        {
+          "id": "ten",
+          "label": "10 minutes",
+          "note": "Late clicks still fail.",
+          "icon": "timer"
+        },
+        {
+          "id": "day",
+          "label": "24 hours",
+          "note": "It still works only once.",
+          "icon": "sun"
+        }
+      ]
+    },
+    {
+      "id": "live",
+      "attach": [
+        "plant"
+      ],
+      "question": "When should the fix go live?",
+      "recommend": "tuesday",
+      "confirm": true,
+      "links": [
+        {
+          "label": "Preview",
+          "url": "https://example.com/preview"
+        }
+      ],
+      "options": [
+        {
+          "id": "tuesday",
+          "label": "Tuesday, 9am",
+          "note": "I publish it and watch the numbers.",
+          "icon": "rocket"
+        },
+        {
+          "id": "wait",
+          "label": "Not yet",
+          "note": "It stays on the preview.",
+          "icon": "hourglass"
+        }
+      ]
+    }
+  ],
+  "details": [
+    {
+      "type": "text",
+      "title": "Where the numbers come from",
+      "text": "Fernly doesn't exist. The people, numbers and screens on this page are made up to show how a review looks."
+    }
+  ]
+}
