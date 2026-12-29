@@ -41,9 +41,9 @@ python3 skills/review-canvas/scripts/review.py open skills/review-canvas/assets/
 
 | Block | What you see |
 |---|---|
-| Flow | Icons, screenshots or clips joined by a path. Give the steps numbers and the path gets thinner where people drop off. |
+| Flow | Icons, screenshots or clips joined by a path. When the steps have counts, such as visitors at each stage of a checkout, the path gets thinner where people drop off. |
 | Live demo | Real HTML running in the page, so you can click the button or fill in the form before you choose it |
-| Video | Clips that play in place, with chapters if you want them |
+| Video | Clips that play in place. The agent can record them, or you can give it yours. |
 | Compare | Before and after, side by side or with a slider |
 | Pins | Numbered marks on a screenshot |
 | Funnel, donut, bars, people, timeline | Charts drawn from the numbers the agent gives it |
