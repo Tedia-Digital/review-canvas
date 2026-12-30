@@ -1,7 +1,7 @@
 {
   "name": "review-canvas",
   "description": "When agent chats get overwhelming, Review Canvas puts reviews and decisions on one page in your browser and sends your answers back. Free and open source.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": { "name": "Joe Sasson", "url": "https://tediadigital.com" },
   "homepage": "https://github.com/Tedia-Digital/review-canvas",
   "repository": "https://github.com/Tedia-Digital/review-canvas",
