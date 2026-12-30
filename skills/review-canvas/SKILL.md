@@ -22,7 +22,8 @@ builds the page, opens it in their browser and brings the answers back to you. N
 
 ## Steps
 
-`R` below is `scripts/review.py` in this skill's folder. Use its full path.
+`R` below is `scripts/review.py` in this skill's folder. Use its full path. If you work from a cloud computer, as Grok Bot does, run every
+command on the user's computer, because that's where the page has to open.
 
 1. **Decide what needs them.** Settle everything you can yourself. Keep at most 5 decisions, each with your recommendation.
    For a proposal, the first decision is whether to do it at all.

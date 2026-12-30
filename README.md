@@ -2,6 +2,8 @@
 
 Reviewing long agent chats gets overwhelming. Review Canvas puts the work and the decisions on one page in your browser and sends your answers back to the chat.
 
+**It works with Claude Code, Codex and Grok Bot.**
+
 ![A demo: the canvas opens, the view changes to a mind map and a board, a live sign-up form gets filled in, three answers are picked and sent, and the agent prints them](docs/demo.gif)
 
 ([Watch the demo as a video](docs/demo.mp4).)
@@ -20,12 +22,14 @@ The page draws what you're deciding about, such as a sign-up flow, and puts each
 
 You click your answers, add notes and press Send. The waiting chat picks them up and continues. Each page is limited to five decisions and 450 words, because I didn't want another wall of text.
 
-I made it for Claude Code and Codex. Other agents that load skills, such as Cursor, Gemini CLI and Grok, can use it too.
+You can use it with Claude Code, Codex and Grok Bot. Other agents that load skills, such as Cursor, Gemini CLI and Grok Build, can use it too.
 
 ## Install
 
+### Claude Code and Codex
+
 ```sh
-npx skills add Tedia-Digital/review-canvas
+npx skills add Tedia-Digital/review-canvas -g
 ```
 
 Or add it to Claude Code as a plugin:
@@ -34,6 +38,22 @@ Or add it to Claude Code as a plugin:
 /plugin marketplace add Tedia-Digital/review-canvas
 /plugin install review-canvas@tedia-digital
 ```
+
+### Grok Bot
+
+Run the same command on your computer:
+
+```sh
+npx skills add Tedia-Digital/review-canvas -g
+```
+
+Then tell your Bot:
+
+> On my computer, read `~/.agents/skills/review-canvas/SKILL.md`. Use it whenever I need to review or decide something. Run its commands on my computer, not your cloud computer.
+
+Grok Bot asks before it runs commands on your computer, so approve them when it does. If your team's admin has turned off running commands on local computers, it won't work.
+
+### What you need
 
 You need Python 3.9 or newer and a browser. The `npx` command also needs Node.js.
 

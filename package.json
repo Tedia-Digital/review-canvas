@@ -12,5 +12,5 @@
   "bugs": "https://github.com/Tedia-Digital/review-canvas/issues",
   "author": "Joe Sasson (https://tediadigital.com)",
   "license": "MIT",
-  "keywords": ["agent-skill", "claude-code", "codex", "cursor", "gemini-cli", "review", "canvas", "human-in-the-loop", "approval"]
+  "keywords": ["agent-skill", "claude-code", "codex", "grok-bot", "cursor", "gemini-cli", "review", "canvas", "human-in-the-loop", "approval"]
 }
