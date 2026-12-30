@@ -1,7 +1,7 @@
 {
   "name": "review-canvas",
   "version": "1.0.0",
-  "description": "An agent skill that shows you decisions on a visual canvas in your browser and sends your answers back to your coding agent.",
+  "description": "When agent chats get overwhelming, Review Canvas puts reviews and decisions on one page in your browser and sends your answers back. Free and open source.",
   "type": "module",
   "bin": { "review-canvas": "bin/cli.mjs" },
   "files": ["bin", "skills", "LICENSE"],
