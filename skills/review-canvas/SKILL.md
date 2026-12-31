@@ -80,3 +80,5 @@ Before writing, ask what picture would explain each point with the words covered
 - **The page is served on 127.0.0.1**, so it opens only on this computer. Keep passwords, tokens and payment details off it.
 
 `python3 R list` shows every review still waiting, as does http://127.0.0.1:8791/.
+`python3 R done <folder>` takes one off that list without an answer (`--undo` puts it back). It isn't an approval. Only run it when the
+user says they're finished with that review. A changed page goes back on the list.

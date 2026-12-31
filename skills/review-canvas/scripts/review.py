@@ -12,6 +12,7 @@
   review.py resume            after a chat restarts: its unread answers, and the reviews it should listen on again
   review.py icons [word]      names you can use for "icon"
   review.py list              reviews still waiting for an answer
+  review.py done <folder>     take it off that list without an answer, until the page changes (--undo puts it back)
 
 The page is served on 127.0.0.1 only. Answers land in <folder>/feedback.json; when they send again the
 earlier set is kept as feedback-<n>.json. Block and field list: ../references/blocks.md
@@ -418,7 +419,7 @@ def resume():
         if fb and fb["sent_at"] != owner(e["folder"]).get("read"):
             print(f"== {e['title']}: unread answers")
             show(fb, Path(e["folder"]))
-        elif not fb and not listening(e["folder"]):
+        elif not fb and not set_aside(e) and not listening(e["folder"]):
             print(f"== {e['title']}: no answers yet. Listen again, in the background:\n  python3 {Path(__file__).resolve()} wait '{e['folder']}'")
         else:
             continue
@@ -427,13 +428,150 @@ def resume():
         print("Nothing to pick up in this chat.")
 
 
+def set_aside(e):
+    """The reviewer marked this version done without answering. A new version goes back on the list."""
+    return owner(e["folder"]).get("done") == e["version"]
+
+
 def pending():
     out = []
     for f in sorted(STORE.glob("*.json"), key=lambda p: -p.stat().st_mtime):
         e = entry(f.stem)
-        if e and not e.get("sample") and not feedback(e["folder"], e["version"]):
+        if e and not e.get("sample") and not feedback(e["folder"], e["version"]) and not set_aside(e):
             out.append((f.stem, e))
     return out
+
+
+LOGS = Path(os.environ.get("REVIEW_CANVAS_LOGS", Path.home() / ".claude/projects"))
+EDITORS = [("cursor", "/Applications/Cursor.app/Contents/Resources/app/bin/cursor", ".cursor"),
+           ("vscode", "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code", ".vscode")]
+
+
+def editor_command():
+    """The editor on this Mac that has the Claude Code extension: (link scheme, its command), or None."""
+    for scheme, command, home in EDITORS if sys.platform == "darwin" else []:
+        if Path(command).is_file() and any(Path.home().glob(f"{home}/extensions/anthropic.claude-code-*")):
+            return scheme, command
+    return None
+
+
+def read_log(log):
+    """A Claude Code chat's folder and title, from its log."""
+    cwd = title = ""
+    with log.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if (not cwd and '"cwd"' in line) or '"aiTitle"' in line or '"customTitle"' in line:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                cwd = cwd or d.get("cwd") or ""
+                title = d.get("customTitle") or d.get("aiTitle") or title
+    return cwd, title
+
+
+def made_here(log, folder):
+    """How many times this chat wrote the review or ran a command on it. Chats that only mention it count zero."""
+    path = r"[\"']?[^\s\"';|&]*" + re.escape(folder.name) + r"(?![\w-])"
+    verb = r"\b(?:new|build|open|wait)\s+"
+    # The folder as written, or held in a shell variable first: D=reviews/x; review.py open $D
+    ran = re.compile(rf"{verb}{path}|(?s:\b(\w+)={path}.*?{verb}[\"']?\$\{{?\1\b)")
+    n = 0
+    with log.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if folder.name not in line or '"tool_use"' not in line:
+                continue
+            try:
+                content = json.loads(line)["message"]["content"]
+            except (ValueError, KeyError, TypeError):
+                continue
+            for c in content if isinstance(content, list) else []:
+                i = c.get("input") if isinstance(c, dict) and c.get("type") == "tool_use" else None
+                if isinstance(i, dict):
+                    n += i.get("file_path") == str(folder / "review.json") or bool(ran.search(str(i.get("command", ""))))
+    return n
+
+
+def find_chat(folder):
+    """The Claude Code chat that made this review: (id, title, folder it runs in), or None. Reviews from before the
+    chat was saved on them are looked up in the chat logs once, and the match is saved."""
+    folder, known = Path(folder), owner(folder)
+    sid = str(known.get("id", ""))
+    if re.fullmatch(r"[0-9a-f-]{36}", sid):
+        for log in LOGS.glob(f"*/{sid}.jsonl"):
+            cwd, title = read_log(log)
+            return sid, title or known.get("name", ""), cwd
+    if sid or not LOGS.is_dir():
+        return None
+    made = (folder / "review.json").stat().st_mtime if (folder / "review.json").is_file() else 0
+    logs = [p for p in LOGS.glob("*/*.jsonl") if p.stat().st_mtime >= made]
+    best = max(((made_here(p, folder), p) for p in logs), key=lambda x: x[0], default=(0, None))
+    if not best[0]:
+        return None
+    cwd, title = read_log(best[1])
+    note(folder, id=best[1].stem, name=title)
+    return best[1].stem, title, cwd
+
+
+def chat_info(e, new=False):
+    """What the page needs to offer the chat, and the link that opens it."""
+    folder = Path(e["folder"])
+    found = None if new else find_chat(folder)
+    root = next((p for p in [folder, *folder.parents] if (p / ".git").exists()), folder)
+    cwd = Path(found[2]) if found and found[2] and Path(found[2]).is_dir() else root
+    script = Path(__file__).resolve()
+    message = (f'I answered the review canvas "{e["title"]}". Read my answers with: '
+               f"python3 '{script}' read '{folder}' . Then check what has been done since, and continue from my answers.")
+    editor = editor_command()
+    query = f"session={found[0]}" if found else "prompt=" + urllib.parse.quote(message, safe="")
+    return {"hasClaude": LOGS.is_dir(), "found": bool(found), "name": found[1] if found else "", "message": message, "short": f'I answered the review canvas "{e["title"]}".', "canOpen": bool(editor),
+            "command": f'cd "{cwd}" && claude' + (f" --resume {found[0]}" if found else "")}, editor, cwd, query
+
+
+def open_chat(e, new):
+    info, editor, cwd, query = chat_info(e, new)
+    if not editor:
+        return info, False
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("VSCODE_", "ELECTRON_"))}
+    # A chat only opens in the window that has its folder, so bring that window forward first.
+    front = subprocess.run([editor[1], str(cwd)], env=env, capture_output=True, timeout=20)
+    time.sleep(2)
+    ran = subprocess.run(["/usr/bin/open", f"{editor[0]}://anthropic.claude-code/open?{query}"], env=env, capture_output=True, timeout=20)
+    return info, front.returncode == 0 and ran.returncode == 0
+
+
+CHAT_JS = """<script>
+{const box=document.getElementById('sent');if(box)new MutationObserver(async()=>{const h=box.querySelector('h2')
+ if(!box.open||!h||!['Sent','Saved'].includes(h.textContent)||box.querySelector('[data-chat]'))return
+ const live=h.textContent==='Sent',el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text}),row=el('div','');row.dataset.chat='1';row.setAttribute('role','status')
+ row.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0';row.append(el('span','Looking for the chat…'));document.getElementById('shut').before(row)
+ let c;try{const x=await fetch('./chat');if(!x.ok)throw 0;c=await x.json();if(!c.hasClaude)throw 0}catch{row.remove();return}
+ const say=text=>{const p=el('p',text);p.style.flexBasis='100%';p.style.margin='0';row.querySelector('p')?.remove();row.append(p)}
+ const copy=text=>navigator.clipboard.writeText(text).then(()=>true,()=>false)
+ const go=async(b,isNew)=>{const old=!isNew&&c.found,text=old?c.short:c.message,label=b.textContent
+  if(!c.canOpen){const cmd=isNew&&c.found?c.command.replace(/ --resume .*/,''):c.command;return say(await copy(cmd)?`Copied. Paste it in a terminal, then type: ${text}`:`Run this in a terminal: ${cmd} . Then type: ${text}`)}
+  const copied=old&&!live&&await copy(text);b.disabled=true;b.textContent='Opening…';let ok=false
+  try{ok=(await fetch('./chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({new:isNew})})).ok}catch{}
+  b.disabled=false;b.textContent=label
+  say(!ok?`That didn’t open. In a terminal, run: ${c.command}`:!old?'A new chat is opening with your message filled in. Press Enter there to start it.':live?'Opening it in your editor.':copied?'Opening it in your editor. A short “I answered” message is copied, so paste it there and press Enter.':'Opening it in your editor. Type “I answered” there and press Enter.')}
+ const add=(text,isNew,main)=>{const b=el('button',text);b.type='button';if(main)b.className='main';b.onclick=()=>go(b,isNew);row.append(b)}
+ row.replaceChildren();if(c.found)add('Open the chat',false,true);else if(!live)row.append(el('span','I couldn’t find the chat that made this.'))
+ if(!live)add('Start a new chat',true,!c.found)
+}).observe(box,{attributes:true,attributeFilter:['open'],childList:true})}
+</script>"""
+
+
+# The server adds this to each page it serves, so pages built before it existed get the button too.
+DONE_JS = """<script>
+async function setDone(url,on){try{const x=await fetch(url+'done',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:on})});return x.ok}catch{return false}}
+function doneButton(b,url,on,after){const draw=()=>{b.textContent=on?'Marked done. Undo':'Mark done';b.title=on?'Put it back on the waiting list':'Take it off the waiting list without answering';after&&after(on)}
+ b.type='button';draw();b.onclick=async()=>{b.disabled=true;if(await setDone(url,!on)){on=!on;draw()}else b.textContent="That didn't work. Try again";b.disabled=false};return b}
+</script>"""
+
+
+def done_button(e):
+    on = json.dumps(set_aside(e))
+    return DONE_JS + f"<script>{{const s=document.getElementById('send');if(s)s.before(doneButton(document.createElement('button'),'./',{on}))}}</script>"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -464,21 +602,27 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.reply(200, json.dumps({"app": "review-canvas", "code": CODE, "pid": os.getpid()}))
         if path == "/":
-            rows = "".join(f'<li><a href="/r/{i}/">{html.escape(e["title"])}</a> <span>{html.escape(e["project"])}</span></li>'
+            rows = "".join(f'<li><div><a href="/r/{i}/">{html.escape(e["title"])}</a> <span>{html.escape(e["project"])}</span></div><button data-url="/r/{i}/"></button></li>'
                            for i, e in pending()) or "<li>Nothing is waiting for you.</li>"
             return self.reply(200, f"""<!DOCTYPE html><title>Waiting for review</title><meta name=viewport content="width=device-width">
-<style>:root{{color-scheme:light dark}}body{{font:17px/1.5 system-ui;max-width:720px;margin:48px auto;padding:0 20px}}ul{{padding:0;list-style:none}}li{{padding:14px 0}}a{{font-weight:600}}span{{opacity:.65;margin-left:8px}}</style>
-<h1>Waiting for your review</h1><ul>{rows}</ul>""", "text/html")
+<style>:root{{color-scheme:light dark}}body{{font:17px/1.5 system-ui;max-width:720px;margin:48px auto;padding:0 20px}}ul{{padding:0;list-style:none}}li{{padding:14px 0;display:flex;gap:16px;justify-content:space-between;align-items:center}}a{{font-weight:600}}span{{opacity:.65;margin-left:8px}}button{{font:inherit;font-size:15px;padding:6px 12px;flex:none;cursor:pointer}}.off a{{opacity:.55;text-decoration:line-through}}</style>
+<h1>Waiting for your review</h1><ul>{rows}</ul>{DONE_JS}
+<script>document.querySelectorAll('[data-url]').forEach(b=>doneButton(b,b.dataset.url,false,on=>b.parentElement.classList.toggle('off',on)))</script>""", "text/html")
         m = re.fullmatch(r"/r/([a-z0-9-]+)/(.*)", path)
         e = m and entry(m[1])
         if not e:
             return self.reply(404, "{}")
         if m[2] == "status":
             return self.reply(200, json.dumps(state(e["folder"], e["version"])))
+        if m[2] == "chat":
+            return self.reply(200, json.dumps(chat_info(e)[0]))
         root = Path(e["folder"]).resolve()
         f = (root / (m[2] or "index.html")).resolve()
         if not f.is_relative_to(root) or not f.is_file() or any(p.startswith(".") for p in f.relative_to(root).parts):
             return self.reply(404, "{}")
+        if f in (root / "index.html", root / "list.html") and not e.get("sample"):
+            extra = "" if feedback(e["folder"], e["version"]) else done_button(e)
+            return self.reply(200, f.read_text(encoding="utf-8") + CHAT_JS + extra, "text/html")
         self.send_file(f)
 
     def send_file(self, f):
@@ -518,13 +662,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        m = re.fullmatch(r"/r/([a-z0-9-]+)/feedback", self.path)
+        m = re.fullmatch(r"/r/([a-z0-9-]+)/(feedback|done|chat)", self.path)
         e = m and entry(m[1])
         if not self.local() or not e or not 0 < n < 2_000_000 or "json" not in self.headers.get("Content-Type", ""):
             self.close_connection = True
             return self.reply(403, "{}")
         try:
             fb = json.loads(self.rfile.read(n))
+            if m[2] == "done":
+                note(e["folder"], done=e["version"] if fb["done"] is True else "")
+                return self.reply(200, '{"ok": true}')
+            if m[2] == "chat":
+                info, ok = open_chat(e, fb["new"] is True)
+                return self.reply(200 if ok else 500, json.dumps(info))
             version = fb["version"]
         except (ValueError, KeyError, TypeError):
             return self.reply(400, "{}")
@@ -583,11 +733,12 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["new", "build", "open", "wait", "read", "list", "resume", "icons", "serve"])
+    ap.add_argument("cmd", choices=["new", "build", "open", "wait", "read", "list", "done", "resume", "icons", "serve"])
     ap.add_argument("folder", nargs="?")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--again", action="store_true")
     ap.add_argument("--after")
+    ap.add_argument("--undo", action="store_true")
     ap.add_argument("--evaluation", action="store_true")
     a = ap.parse_args()
     if a.cmd == "serve":
@@ -620,6 +771,10 @@ def main():
         if not a.no_browser:
             webbrowser.open(url)
         print(url)
+    elif a.cmd == "done":
+        e = entry(review_id(folder)) or die("build this review first")
+        note(folder, done="" if a.undo else e["version"])
+        print(f"{'back on' if a.undo else 'off'} the waiting list: {e['title']}")
     else:
         e = entry(review_id(folder)) or die("build this review first")
         # Look the version up on every pass: after a rebuild, a waiter that was already running has to wake for answers

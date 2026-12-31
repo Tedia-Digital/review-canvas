@@ -96,11 +96,17 @@ You can look at the same page as a workflow, a mind map, a board or a plain list
 
 You can change an answer and send it again. If the agent isn't running, your answers wait for it.
 
+If you use Claude Code, the message after you press Send has buttons to open the chat that made the page or start a new one. On a Mac with the Claude Code extension for Cursor or VS Code, they open it in your editor. Anywhere else, they copy the command to run in a terminal.
+
+`http://127.0.0.1:8791` lists every page still waiting for you. Press **Mark done** on one you don't need to answer, and it leaves the list. The agent isn't told, and it doesn't count as an approval. If the agent changes that page later, it comes back.
+
 The fields are documented in [blocks.md](skills/review-canvas/references/blocks.md), and [review.json](skills/review-canvas/assets/example/review.json) is a full example.
 
 ## Privacy and security
 
 There's no account and no tracking. The page and your answers are saved on your computer. Your agent reads them the way it reads the rest of the chat, so its AI provider sees them too.
+
+To find the chat that made a page, the script looks through your Claude Code chat logs on your computer. It saves that chat's ID and title next to the page, and nothing is sent anywhere.
 
 The server listens on your computer only and refuses requests from other websites. Live demos run in a sandbox, so they can't send answers for you. If a page uses images from the web, your browser loads them from wherever they're hosted.
 

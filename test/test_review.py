@@ -10,7 +10,9 @@ class ReviewCanvas(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp()).resolve()
-        cls.env = {**os.environ, "REVIEW_CANVAS_PORT": PORT, "REVIEW_CANVAS_STORE": str(cls.tmp / "store")}
+        cls.env = {**os.environ, "REVIEW_CANVAS_PORT": PORT, "REVIEW_CANVAS_STORE": str(cls.tmp / "store"),
+                   "REVIEW_CANVAS_LOGS": str(cls.tmp / "logs")}
+        (cls.tmp / "logs/project").mkdir(parents=True)
         cls.folder = cls.tmp / "example"
         shutil.copytree(EXAMPLE, cls.folder)
         r = cls.run_it("open", cls.folder, "--no-browser")
@@ -34,8 +36,8 @@ class ReviewCanvas(unittest.TestCase):
         (folder / "review.json").write_text(json.dumps(d), encoding="utf-8")
         return self.run_it("build", folder)
 
-    def post(self, body, url=None, **headers):
-        req = urllib.request.Request((url or self.url) + "feedback", json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
+    def post(self, body, url=None, to="feedback", **headers):
+        req = urllib.request.Request((url or self.url) + to, json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status
@@ -78,6 +80,58 @@ class ReviewCanvas(unittest.TestCase):
         self.assertIn("Nothing to pick up", self.run_it("resume", REVIEW_CANVAS_CHAT_ID="chat-2").stdout)
         self.assertIn("Pick the short form", self.run_it("resume", **me).stdout)
         self.assertIn("Nothing to pick up", self.run_it("resume", **me).stdout)
+
+    def real(self, name):
+        """A copy that isn't marked as a sample, so it belongs on the waiting list."""
+        folder = self.tmp / name
+        shutil.copytree(EXAMPLE, folder)
+        d = json.loads((folder / "review.json").read_text(encoding="utf-8"))
+        d.pop("sample", None)
+        d["title"] = name
+        (folder / "review.json").write_text(json.dumps(d), encoding="utf-8")
+        return folder, self.run_it("open", folder, "--no-browser").stdout.strip().splitlines()[-1]
+
+    def page(self, url):
+        with urllib.request.urlopen(url) as r:
+            return r.read().decode("utf-8")
+
+    def test_done_leaves_the_list_until_the_page_changes(self):
+        folder, url = self.real("finished")
+        self.assertIn("doneButton(document", self.page(url))
+        self.assertEqual(self.post({"done": True}, url, "done", Origin="https://evil.example"), 403)
+        self.assertIn("finished", self.run_it("list").stdout)
+        self.assertEqual(self.post({"done": True}, url, "done"), 200)
+        self.assertNotIn("finished", self.run_it("list").stdout)
+        self.assertFalse((folder / "feedback.json").exists())
+        self.run_it("done", folder, "--undo")
+        self.assertIn("finished", self.run_it("list").stdout)
+        self.run_it("done", folder)
+        self.assertNotIn("finished", self.run_it("list").stdout)
+        d = json.loads((folder / "review.json").read_text(encoding="utf-8"))
+        d["summary"] += " Changed."
+        (folder / "review.json").write_text(json.dumps(d), encoding="utf-8")
+        self.run_it("build", folder)
+        self.assertIn("finished", self.run_it("list").stdout)
+
+    def test_finds_the_chat_that_made_it(self):
+        folder, url = self.real("lost-chat")
+        # The chat running these tests may have been saved on it, so start without one.
+        (folder / ".chat.json").unlink(missing_ok=True)
+        ids = ["%s-0000-4000-8000-000000000000" % (c * 8) for c in "ab"]
+        commands = ["ls reviews/lost-chat", "D=reviews/lost-chat; python3 review.py open $D"]
+        logs = self.tmp / "logs/project"
+        only_mentions = logs / f"{ids[0]}.jsonl"
+        for sid, command in zip(ids, commands):
+            if sid == ids[1]:
+                self.assertFalse(json.loads(self.page(url + "chat"))["found"])
+            lines = [{"cwd": str(self.tmp)}, {"aiTitle": "Signup work"},
+                     {"message": {"content": [{"type": "tool_use", "input": {"command": command}}]}}]
+            (logs / f"{sid}.jsonl").write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
+        found = json.loads(self.page(url + "chat"))
+        self.assertTrue(only_mentions.exists())
+        self.assertEqual((found["found"], found["name"]), (True, "Signup work"))
+        self.assertTrue(found["command"].endswith("claude --resume " + ids[1]))
+        self.assertEqual(self.post({"new": True}, url, "chat", Origin="https://evil.example"), 403)
 
     def test_other_sites_cannot_answer(self):
         body = {"version": self.version(), "text": "x"}
